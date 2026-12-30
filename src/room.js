@@ -212,7 +212,7 @@ export async function startGame(db, code, families, rand = Math.random) {
   });
 }
 
-// Host only. `round`, when given, is the round the caller saw: a late copy of a step does nothing to a later round.
+// Host only: the Next round button. `round`, when given, is the round on their screen: a second tap does nothing to a later round.
 export async function advance(db, code, families, rand = Math.random, round) {
   await gmTx(db, code, async (tx) => {
     const room = await readRoom(tx, db, code);
@@ -357,10 +357,10 @@ export async function deleteRoom(db, code) {
 
 const RETRY_MS = 5000;
 
-// Host only: runs the room from the host's phone. Safe to run twice and from any phase: every step is a
+// Host only: closes each vote from the host's phone. Safe to run twice and from any phase: every step is a
 // transaction that does nothing unless the room is still where this copy saw it. One timer at most.
 // onError(error) is called once per distinct failing step, onError(null) when a step next succeeds.
-export function runRoom(db, code, uid, families, { now = Date.now, setTimer = setTimeout, rand, onError = () => {} } = {}) {
+export function runRoom(db, code, uid, { setTimer = setTimeout, rand, onError = () => {} } = {}) {
   let last = null;
   let busy = false;
   let timer = null;
@@ -373,16 +373,13 @@ export function runRoom(db, code, uid, families, { now = Date.now, setTimer = se
     const { room, votesCast = 0 } = seen;
     // Not the host any more (a hand-over), or a room from another version: leave it alone.
     if (room.gmUid !== uid || !Array.isArray(room.inGame)) return;
-    const step = hostStep({
-      phase: room.phase, allVoted: room.roundPlayers.length > 0 && votesCast >= room.roundPlayers.length, resultAt: room.resultAt, now: now(),
-    });
-    if (step?.wait != null) return arm(step.wait);
+    const step = hostStep({ phase: room.phase, allVoted: room.roundPlayers.length > 0 && votesCast >= room.roundPlayers.length });
     if (!step) return;
     busy = true;
     const key = `${step}:${room.round}`;
     let failed = false;
     try {
-      await (step === 'close' ? closeVoting(db, code, rand, room.round) : advance(db, code, families, rand, room.round));
+      await closeVoting(db, code, rand, room.round);
       if (failing) { failing = null; onError(null); }
     } catch (e) {
       failed = true;

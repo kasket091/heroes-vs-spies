@@ -174,11 +174,17 @@ function voteStatus(s) {
   return waitLine(s, myVote ? '<b>Vote sent.</b> ' : '');
 }
 
+// What the host starts next, by players left: their button, and what the other phones wait for.
 // The same words whether the virus stays or jumps: no phone knows which.
-function nextLine(room) {
+function nextStep(s) {
+  const { room } = s.data;
   const left = room.inGame.length;
-  if (left < 3) return 'The game ends in a moment.';
-  return `The virus is on the move. ${left === 3 ? 'The final battle starts in a moment.' : 'Next round starts in a moment.'}`;
+  const [label, wait] = left < 3 ? ['Show the ranking', 'show the ranking']
+    : left === 3 ? ['Start the final battle', 'start the final battle'] : ['Next round', 'start the next round'];
+  const move = left < 3 ? '' : 'The virus is on the move.';
+  if (isHost(s)) return `${move ? `<p class="next" role="status">${move}</p>` : ''}${btn(label, 'nextRound', { disabled: s.ui.busy })}`;
+  const playing = room.inGame.includes(s.uid) || room.out.includes(s.uid);
+  return `<p class="next" role="status">${playing ? `${move} Waiting for ${esc(room.gmName)} to ${wait}.`.trim() : "You're in the next game."}</p>`;
 }
 
 const story = '<p class="story">A virus is hiding in one of you. Find it before it moves on.</p>';
@@ -258,15 +264,10 @@ const screens = {
 
   lateJoiner: (s) => `<h1>A game is in progress. You're in the next one.</h1>${finalLine(s.data.room, 'players')}${waitLine(s)}`,
 
-  result: (s) => {
-    const { uid, data } = s;
-    const { room } = data;
-    const playing = room.inGame.includes(uid) || room.out.includes(uid);
-    return `<section class="result">${verdict(data)}</section>
-      <p class="next" role="status">${playing ? nextLine(room) : "You're in the next game."}</p>
-      ${stallLine(s)}
-      ${pointsTable(s)}`;
-  },
+  result: (s) => `<section class="result">${verdict(s.data)}</section>
+      ${nextStep(s)}
+      ${errorLine(s.ui.error)}
+      ${pointsTable(s)}`,
 
   gameOver: (s) => `${gameOver(s)}<p>Waiting for ${esc(s.data.room.gmName)} to start a new game.</p>`,
 };
@@ -280,8 +281,8 @@ export function view(s) {
   const host = inRoom && isHost(st);
   // The host's game screens are a player's plus these two; the host leaves only from the lobby screen.
   const game = host && midGame(s.data.room);
-  // join, lobby and vote place their own error next to their controls.
-  const ownError = ['join', 'lobby', 'vote'].includes(screen);
+  // join, lobby, vote and result place their own error next to their controls.
+  const ownError = ['join', 'lobby', 'vote', 'result'].includes(screen);
   const body = `${game ? keepOpen : ''}${host ? errorLine(ui.runError) : ''}${screens[screen](st)}${game ? removeList(st) : ''}${inRoom && !host ? leaveBlock(st) : ''}${ownError ? '' : errorLine(ui.error)}`;
   return `<header class="cover"><span class="title">${GAME_NAME}</span>${code ? `<span class="code-chip">Room <b>${esc(code)}</b></span>` : ''}</header>
 <main class="page" data-screen="${screen}">${body}</main>`;

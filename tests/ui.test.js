@@ -158,7 +158,7 @@ describe('screenFor: one test per row of the screen table', () => {
   it('result, carrier caught: who had it and is cured, both words, the +1s, the move line, the points table', () => {
     const html = view(st('a', inResult({ result: caught, inGame: ['a', 'b', 'gm', 'f'], out: ['e', 'c'] })));
     expect(html).toMatch(/Cara<\/b> had the virus! Cara is cured\./);
-    for (const t of ['Cola', 'Water', '<dt><b>+1</b> point each</dt><dd>Ann, Ben</dd>', `${MOVE} Next round starts in a moment.`]) expect(html).toContain(t);
+    for (const t of ['Cola', 'Water', '<dt><b>+1</b> point each</dt><dd>Ann, Ben</dd>', `${MOVE} Waiting for Gina to start the next round.`]) expect(html).toContain(t);
     expect(html.indexOf('Cara</b> had the virus')).toBeLessThan(html.indexOf('<h2>Points</h2>'));
   });
   it('result, a healthy Hero voted out: sent to rest, where the virus was hiding, the +2', () => {
@@ -187,18 +187,36 @@ describe('screenFor: one test per row of the screen table', () => {
   });
   it('result: the next-step line by players left; never a number from another clock', () => {
     for (const uid of ['a', 'e', 'd', 'gm', 'f']) expect(screenFor(st(uid, inResult()))).toBe('result');
-    expect(view(st('a', inResult()))).toContain(`${MOVE} Next round starts in a moment.`);
-    expect(view(st('a', inResult({ inGame: ['a', 'c', 'gm'] })))).toContain(`${MOVE} The final battle starts in a moment.`);
+    expect(view(st('a', inResult()))).toContain(`${MOVE} Waiting for Gina to start the next round.`);
+    expect(view(st('a', inResult({ inGame: ['a', 'c', 'gm'] })))).toContain(`${MOVE} Waiting for Gina to start the final battle.`);
     const ending = view(st('a', inResult({ inGame: ['a', 'gm'] })));
-    expect(ending).toContain('The game ends in a moment.');
+    expect(ending).toContain('Waiting for Gina to show the ranking.');
     expect(ending).not.toContain(MOVE);
-    expect(view(st('a', inResult()))).not.toMatch(/\d+ ?(s|sec|second)\b/);
+  });
+  it('result: the host alone gets the button, named for what comes next, above the points; also when voted out', () => {
+    const label = (html) => html.match(/data-action="nextRound"[^>]*>([^<]*)</)?.[1];
+    expect(label(view(st('gm', inResult())))).toBe('Next round');
+    expect(label(view(st('gm', inResult({ inGame: ['a', 'c', 'gm'] }))))).toBe('Start the final battle');
+    expect(label(view(st('gm', inResult({ inGame: ['a', 'gm'] }))))).toBe('Show the ranking');
+    expect(label(view(st('gm', inResult({ inGame: ['a', 'b', 'c', 'f'], out: ['e', 'gm'] }))))).toBe('Next round');
+    const html = view(st('gm', inResult()));
+    expect(html).toContain(MOVE);
+    expect(html).not.toContain('Waiting for Gina');
+    expect(html.indexOf('nextRound')).toBeLessThan(html.indexOf('<h2>Points</h2>'));
+    expect(view(st('gm', inResult(), {}, { busy: true }))).toMatch(/data-action="nextRound"[^>]* disabled/);
+    for (const uid of ['a', 'e', 'd']) expect(has(view(st(uid, inResult())), 'nextRound')).toBe(false);
+    for (const phase of ['voting', 'gameOver', 'lobby']) expect(has(view(st('gm', inResult({ phase, ranking: [] }))), 'nextRound')).toBe(false);
+  });
+  it('result: a failed tap shows its problem once, beside the button', () => {
+    const html = view(st('gm', inResult(), {}, { error: 'Try again.' }));
+    expect(html.split('Try again.')).toHaveLength(2);
+    expect(html.indexOf('Try again.')).toBeLessThan(html.indexOf('<h2>Points</h2>'));
   });
   it('result: a late joiner is told they are in the next game; a player voted out sees what comes next', () => {
     const late = view(st('d', inResult({ inGame: ['a', 'c', 'gm'] })));
     expect(late).toContain("You're in the next game.");
-    expect(late).not.toContain('starts in a moment');
-    expect(view(st('e', inResult()))).toContain('Next round starts in a moment.');
+    expect(late).not.toContain('Waiting for Gina');
+    expect(view(st('e', inResult()))).toContain('Waiting for Gina to start the next round.');
   });
   it('result: one move line, never saying whether the virus stays or jumps', () => {
     for (const result of [healthy, caught, voided]) {
@@ -207,10 +225,8 @@ describe('screenFor: one test per row of the screen table', () => {
       expect(html).not.toMatch(/jump|stay/i);
     }
   });
-  it('result, stalled after 20 s: the host-phone line, not on the host', () => {
-    expect(view(st('a', inResult(), {}, {}, { since: 0, now: 20000 }))).toContain(STALL_LINE);
-    expect(view(st('a', inResult(), {}, {}, { since: 0, now: 19999 }))).not.toContain(STALL_LINE);
-    expect(view(st('gm', inResult(), {}, {}, { since: 0, now: 20000 }))).not.toContain(STALL_LINE);
+  it('result: reading it for a long time is not a stall, on any phone', () => {
+    for (const uid of ['a', 'e', 'd', 'gm']) expect(view(st(uid, inResult(), {}, {}, { since: 0, now: 600000 }))).not.toContain(STALL_LINE);
   });
   it('in players, not in inGame or out, game running: late joiner (also a removed player back in the room), waiting line, Leave with no question', () => {
     for (const uid of ['d', 'f']) {

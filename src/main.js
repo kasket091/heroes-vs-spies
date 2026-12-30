@@ -62,7 +62,7 @@ const update = () => {
   // The stalled line depends on time: look again each second while it could appear.
   const room = s.data?.room;
   // Never on the host's phone: the host does not see the stalled line.
-  const couldStall = room && room.gmUid !== s.uid && (room.phase === 'result' || (room.phase === 'voting' && s.data.waiting?.length === 0));
+  const couldStall = room && room.gmUid !== s.uid && room.phase === 'voting' && s.data.waiting?.length === 0;
   if (couldStall && !tick) tick = setTimeout(() => { tick = null; update(); }, 1000);
 };
 
@@ -104,7 +104,7 @@ function openRoom(code) {
     // Not for a room from the older version (no inGame).
     const host = data.room?.gmUid === s.uid && Array.isArray(data.room.inGame);
     if (host && !stopRunner) {
-      const stop = api.runRoom(db, code, s.uid, families, {
+      const stop = api.runRoom(db, code, s.uid, {
         // A step that fails after this runner was stopped or replaced must not leave a stale Problem line.
         onError: (e) => { if (stopRunner !== stop) return; s.ui.runError = e && friendly(e); update(); },
       });
@@ -142,6 +142,7 @@ const actions = {
     openRoom(code);
   }),
   newGame: () => run(() => api.startGame(db, s.code, families)),
+  nextRound: () => run(() => api.advance(db, s.code, families, undefined, s.data.room.round)),
   vote: (target) => run(async () => {
     await api.castVote(db, s.code, s.uid, target);
   }),

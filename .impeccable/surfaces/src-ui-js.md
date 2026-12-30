@@ -23,7 +23,7 @@ THESIS: The phone is a page from a school writing pad, the kind every kid in the
 
 OWN-WORLD: Cool newsprint page ground ruled with pale blue writing lines and one red margin rule; a deep cobalt pad-cover band carries the title and room code; graphite ink for text; red is reserved for errors and dangerous confirmations, always paired with a written word. One family, Andika (a typeface designed for beginning readers), regular and bold. Buttons are solid cobalt blocks with white bold labels, secondary buttons are outlined in graphite.
 
-STORY: Everyone sees their word at once, reads it in a glance, says a clue out loud in the order shown, then taps one name in that same list. The result reveals who had the virus, both words and the points on every phone, and the next round starts by itself.
+STORY: Everyone sees their word at once, reads it in a glance, says a clue out loud in the order shown, then taps one name in that same list. The result reveals who had the virus, both words and the points on every phone, and stays until the host taps Next round.
 
 FIRST VIEWPORT: Cobalt cover band on top with "Heroes vs Spies" and, once in a room, the room code. Below, the ruled page: on a player phone the word set at about 3.5rem on a dashed three-line guide, then the speaking order as a numbered ruled list whose other names are the vote buttons. Primary action is one full-width button at thumb height.
 

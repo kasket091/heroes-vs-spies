@@ -169,23 +169,14 @@ test('waitingFor lists who has not voted this round', () => {
   const players = [{ uid: 'a', votedRound: 7 }, { uid: 'b', votedRound: 6 }, { uid: 'c' }, { uid: 'x', votedRound: 7 }];
   expect(waitingFor(['c', 'a', 'b'], players, 7)).toEqual(['c', 'b']);
 });
-test('hostStep', () => {
-  expect(hostStep({ phase: 'voting', allVoted: true, now: 0 })).toBe('close');
-  expect(hostStep({ phase: 'voting', allVoted: false, now: 0 })).toBeNull();
-  expect(hostStep({ phase: 'result', resultAt: 1000, now: 4000 })).toEqual({ wait: 7000 });
-  expect(hostStep({ phase: 'result', resultAt: 1000, now: 11000 })).toBe('advance');
-  expect(hostStep({ phase: 'result', resultAt: 1000, now: 999999 })).toBe('advance');
-  expect(hostStep({ phase: 'result', resultAt: 1000, now: 11000 })).toBe('advance');
-  expect(hostStep({ phase: 'result', resultAt: 1000, now: 10999 })).toEqual({ wait: 1 });
-  expect(hostStep({ phase: 'result', now: 5000 })).toBe('advance');
-  expect(hostStep({ phase: 'result', resultAt: null, now: 5000 })).toBe('advance');
-  expect(hostStep({ phase: 'lobby', now: 0 })).toBeNull();
-  expect(hostStep({ phase: 'gameOver', now: 0 })).toBeNull();
+test('hostStep: only a finished vote moves by itself; a result waits for the host to tap', () => {
+  expect(hostStep({ phase: 'voting', allVoted: true })).toBe('close');
+  expect(hostStep({ phase: 'voting', allVoted: false })).toBeNull();
+  for (const phase of ['result', 'lobby', 'gameOver']) expect(hostStep({ phase, allVoted: true })).toBeNull();
 });
 test('stalled', () => {
   expect(stalled({ phase: 'voting', allVoted: true, since: 0, now: 9000 })).toBe(false);
   expect(stalled({ phase: 'voting', allVoted: true, since: 0, now: 10000 })).toBe(true);
   expect(stalled({ phase: 'voting', allVoted: false, since: 0, now: 600000 })).toBe(false);
-  expect(stalled({ phase: 'result', since: 0, now: 19000 })).toBe(false);
-  expect(stalled({ phase: 'result', since: 0, now: 20000 })).toBe(true);
+  expect(stalled({ phase: 'result', since: 0, now: 600000 })).toBe(false);
 });

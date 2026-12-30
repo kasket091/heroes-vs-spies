@@ -87,24 +87,10 @@ export const pickStarter = (ids, carrierUid, rand = Math.random) => pick(starter
 export const waitingFor = (roundPlayers, players, round) =>
   roundPlayers.filter((uid) => players.find((p) => p.uid === uid)?.votedRound !== round);
 
-const RESULT_MS = 10000;
 const VOTE_STALL_MS = 10000;
-const RESULT_STALL_MS = 20000;
 
-// What the host's phone does next; every other phone waits.
-export function hostStep({ phase, allVoted, resultAt, now }) {
-  if (phase === 'voting') return allVoted ? 'close' : null;
-  if (phase === 'result') {
-    // No stamp (an older write): do not wait for a time that is not there.
-    if (resultAt == null || now - resultAt >= RESULT_MS) return 'advance';
-    return { wait: RESULT_MS - (now - resultAt) };
-  }
-  return null;
-}
+// What the host's phone does by itself; every other phone waits. A result stays until the host taps Next round.
+export const hostStep = ({ phase, allVoted }) => (phase === 'voting' && allVoted ? 'close' : null);
 
-// True when the host's phone looks stuck, so another phone may step in.
-export function stalled({ phase, allVoted, since, now }) {
-  if (phase === 'voting') return !!allVoted && now - since >= VOTE_STALL_MS;
-  if (phase === 'result') return now - since >= RESULT_STALL_MS;
-  return false;
-}
+// True when the host's phone looks stuck: everyone has voted and no result has come.
+export const stalled = ({ phase, allVoted, since, now }) => phase === 'voting' && !!allVoted && now - since >= VOTE_STALL_MS;

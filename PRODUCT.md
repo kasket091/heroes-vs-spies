@@ -20,7 +20,7 @@ A word party game called Heroes vs Spies, told as a story: every player is a Her
 
 ## Positioning
 
-The game runs itself. Nobody sees both words or knows the carrier until that round's result reveals them, the host included. Words are picked at random, the first speaker is picked at random (with 5 or more players still in, at least 2 people speak before the carrier), and rounds advance by themselves about 10 seconds after each result. The host's only required action is tapping New game.
+The game runs itself. Nobody sees both words or knows the carrier until that round's result reveals them, the host included. Words are picked at random, the first speaker is picked at random (with 5 or more players still in, at least 2 people speak before the carrier), and each result stays on screen until the host taps Next round, so everyone has time to check it. The host's only required actions are tapping New game and Next round.
 
 ## Operating Context
 

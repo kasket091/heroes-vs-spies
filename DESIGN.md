@@ -159,7 +159,7 @@ None beyond the cover band. Each screen shows one thing; the game state decides 
 - Points just earned: label-and-word rows under the two words, in the same list: "**+2** points" Ann, "**+1** point each" Ben, Cara (long name lists wrap beside the label, not under it), or the line "No points this round."
 
 ### Reveal
-Every result: an h1 naming who went out ("Ben was healthy and is sent to rest.", "Cara had the virus! Cara is cured.", "Ben left. This round doesn't count."), "The virus was hiding in **Cara**." when it was someone else or the round was cancelled, then the two words as label-and-word rows ("Healthy word", "Virus word"), then the points just earned, then one bold line: "The virus is on the move. Next round starts in a moment." The same line whether the virus stays or moves; it is left out when the game is ending.
+Every result: an h1 naming who went out ("Ben was healthy and is sent to rest.", "Cara had the virus! Cara is cured.", "Ben left. This round doesn't count."), "The virus was hiding in **Cara**." when it was someone else or the round was cancelled, then the two words as label-and-word rows ("Healthy word", "Virus word"), then the points just earned, then one bold line: "The virus is on the move. Waiting for Gina to start the next round." The host sees "The virus is on the move." and one primary button in its place: "Next round", "Start the final battle" with three left, "Show the ranking" with fewer. The move sentence is the same whether the virus stays or moves; it is left out when the game is ending.
 
 ### Ranking
 Game over: an h1 for how it ended ("The virus got away!", "The Heroes caught the virus!", or "Not enough players left."), the final's reveal under an h2, then the stored ranking as ruled rows of place ("1st", level places share the number), name and points. "Top three" sits on a 2px rule-strong line with larger bold rows; "Voted out" and "Did not finish" follow in body size. With no final there is no "Top three" and the first group has no heading.
@@ -171,7 +171,7 @@ A white box with a 2px cobalt outline: "**Final battle!** Three of you left. Thi
 
 ### Do:
 - Put one thing per screen and let the big word or the big code lead.
-- Write every state in words: "Vote sent", "Waiting for: Ann, Ben", "Next round starts in a moment."
+- Write every state in words: "Vote sent", "Waiting for: Ann, Ben", "Waiting for Gina to start the next round."
 - Give the host the same screens as everyone else, plus only the keep-open strip and a collapsed "Remove a player".
 - Keep voting screens identical for the carrier and everyone else: only the word text may differ.
 

@@ -78,22 +78,14 @@ const playRound = async (code, outUid, only) => {
 const afterClose = (code, round) => state('h', code, (s) => s.room?.round === round && ['result', 'gameOver'].includes(s.room.phase));
 const voting = (code, round) => state('h', code, (s) => s.room?.phase === 'voting' && s.room.round === round);
 
-// A clock and timer the test moves by hand. Handles are objects: clearTimeout never hits a real timer.
+// Timers the test fires by hand. Handles are objects: clearTimeout never hits a real timer.
 const fakeClock = () => {
-  let offset = 0;
   const c = { timers: [], calls: 0 };
-  c.now = () => Date.now() + offset;
   c.setTimer = (fn, ms) => { c.calls += 1; const t = { fn, ms }; c.timers.push(t); return t; };
-  c.jump = (ms) => { offset += ms; };
-  // Moves the clock past the 10 s wait and fires whatever timer is pending.
-  c.tick = async () => {
-    await until(() => c.timers.length);
-    c.jump(10000);
-    c.timers.splice(0).forEach((t) => t.fn()); // each runs hostStep at once, on the moved clock
-    c.jump(-10000);
-  };
   return c;
 };
+// The host taps Next round, for the round on their screen.
+const next = (code, round, who = 'h') => advance(u[who].db, code, FAM, undefined, round);
 
 const ROOM_KEYS = ['gmUid', 'gmName', 'round', 'roundPlayers', 'starterUid', 'result', 'phase', 'inGame', 'out', 'gone', 'points', 'names', 'wordSet', 'final', 'resultAt', 'expiresAt', 'ranking'];
 const WORDS = /\b(cat|dog|cow|pig)\b/;
@@ -144,7 +136,7 @@ const shape = (v) => {
 // Votes a whole round the quiet way: everyone names someone who is not the carrier (the carrier names anyone else).
 const notCarrier = (room, secret, id) => room.roundPlayers.find((x) => x !== id && x !== secret.carrierUid);
 // Plays a running room (runRoom on its host) to game over; returns what each round showed.
-const playOut = async (code, clock, vote = notCarrier) => {
+const playOut = async (code, vote = notCarrier) => {
   const log = [];
   for (;;) {
     const room = await until(async () => { const r = await rawRoom(code, 'h'); return r.phase === 'voting' && r.round > (log.at(-1)?.room.round ?? 0) && r; });
@@ -154,7 +146,7 @@ const playOut = async (code, clock, vote = notCarrier) => {
     const end = await until(async () => { const r = await rawRoom(code, 'p1'); return r.round === room.round && r.phase !== 'voting' && r; });
     log.push({ room, secret, end });
     if (end.phase === 'gameOver') return log;
-    await clock.tick();
+    await next(code, room.round);
   }
 };
 // 4 people, round 1 votes out a Hero, then the final is dealt with `rand`. Returns the final's room and secret.
@@ -204,7 +196,7 @@ describe('room data layer', () => {
     const before = { gmUid: u.h.uid, gmName: 'Gina', phase: 'result', round: 1, roundPlayers: ['a'], seats: ['a'], result: null, resultAt: null };
     await setDoc(doc(u.h.db, 'rooms', old), before);
     const onError = vi.fn();
-    const stop = runRoom(u.h.db, old, u.h.uid, FAM, { ...fakeClock(), onError });
+    const stop = runRoom(u.h.db, old, u.h.uid, { ...fakeClock(), onError });
     try {
       await sleep(600);
       expect(await rawRoom(old, 'h')).toEqual(before);
@@ -421,7 +413,7 @@ describe('room data layer', () => {
   it('a new pair and a fresh pick every round: 7 players, no pair repeats, wordSet +1, a new word record for everyone still in, no seats', async () => {
     const code = await lobby(7);
     const clock = fakeClock();
-    const stop = runRoom(u.h.db, code, u.h.uid, FAM, clock);
+    const stop = runRoom(u.h.db, code, u.h.uid, clock);
     const watchers = ['h', 'p1', 'p2'].map((n) => watch(n, code));
     let log;
     try {
@@ -442,7 +434,7 @@ describe('room data layer', () => {
         expect('seats' in end || 'active' in end).toBe(false);
         log.push({ room, secret, end });
         if (end.phase === 'gameOver') break;
-        await clock.tick();
+        await next(code, room.round);
       }
       expect(wordSets).toEqual([1, 2, 3, 4, 5]);
       expect(log.map((l) => l.room.inGame.length)).toEqual([7, 6, 5, 4, 3]);
@@ -575,10 +567,10 @@ describe('room data layer', () => {
   it('whole game by itself: only startGame by hand; reaches gameOver; every player in the ranking once; points are the sum of the gains', async () => {
     const code = await lobby(6);
     const clock = fakeClock();
-    const stop = runRoom(u.h.db, code, u.h.uid, FAM, clock);
+    const stop = runRoom(u.h.db, code, u.h.uid, clock);
     try {
       await deal(code);
-      const log = await playOut(code, clock);
+      const log = await playOut(code);
       const end = log.at(-1).end;
       expect(log.map((l) => l.room.round)).toEqual([1, 2, 3, 4]);
       expect(end.ranking.map((r) => r.uid).sort()).toEqual(['h', 'p1', 'p2', 'p3', 'p4', 'p5'].map((n) => u[n].uid).sort());
@@ -791,18 +783,21 @@ describe('room data layer', () => {
     expect(next.gone).toEqual([]);
   });
 
-  it('re-entry: host reload in result: a fresh subscribe + runRoom after 10 s advances exactly once', async () => {
+  it('re-entry: host reload during a result: the result stays, and Next round then starts exactly one round', async () => {
     const code = await lobby(5);
     const { secret, room } = await deal(code, LAST_CARRIER);
     await playRound(code, hero(room, secret));
     await afterClose(code, 1);
+    // An old result: however long it has been showing, the runner leaves it alone.
+    await asAdmin((d) => d.doc(`rooms/${code}`).update({ resultAt: Date.now() - 600000 }));
     const clock = fakeClock();
-    clock.jump(10000);
-    const stop = runRoom(u.h.db, code, u.h.uid, FAM, clock);
+    const stop = runRoom(u.h.db, code, u.h.uid, clock);
     try {
+      await sleep(600);
+      expect(await rawRoom(code, 'h')).toMatchObject({ phase: 'result', round: 1 });
+      expect(clock.calls).toBe(0);
+      await next(code, 1);
       await voting(code, 2);
-      await sleep(400);
-      expect((await rawRoom(code, 'h')).round).toBe(2);
     } finally { stop(); }
   });
 
@@ -810,7 +805,7 @@ describe('room data layer', () => {
     const code = await lobby(4);
     const { room: fin } = await toFinal(code);
     await castAll(code, fin.roundPlayers[0]);
-    const stop = runRoom(u.h.db, code, u.h.uid, FAM, fakeClock());
+    const stop = runRoom(u.h.db, code, u.h.uid, fakeClock());
     try {
       const { room } = await afterClose(code, 2);
       expect(room.phase).toBe('gameOver');
@@ -853,12 +848,13 @@ describe('room data layer', () => {
     await expect(startGame(u.h.db, code, FAM)).rejects.toThrow();
     await startGame(u.p1.db, code, FAM, LAST_CARRIER);
     const clock = fakeClock();
-    const stop = runRoom(u.p1.db, code, u.p1.uid, FAM, clock);
+    const stop = runRoom(u.p1.db, code, u.p1.uid, clock);
     try {
       const room = await rawRoom(code, 'p1');
       for (const id of room.roundPlayers) await castVote(u[idOf(id)].db, code, id, id === u.p2.uid ? u.p3.uid : u.p2.uid);
       await until(async () => (await rawRoom(code, 'p1')).phase === 'result');
-      await clock.tick();
+      await expect(next(code, 1)).rejects.toThrow();
+      await next(code, 1, 'p1');
       await until(async () => (await rawRoom(code, 'p1')).round === 2);
     } finally { stop(); }
   });
@@ -997,9 +993,9 @@ describe('room data layer', () => {
 });
 
 describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }, () => {
-  const run = (code, clock) => runRoom(u.h.db, code, u.h.uid, FAM, { ...clock, rand: LAST_CARRIER });
+  const run = (code, clock) => runRoom(u.h.db, code, u.h.uid, { ...clock, rand: LAST_CARRIER });
 
-  it('automatic round: the last vote brings the result without any call; 10 s later the next round starts', async () => {
+  it('automatic round: the last vote brings the result without any call; the result stays until the host taps Next round', async () => {
     const code = await lobby(5);
     const clock = fakeClock();
     const stop = run(code, clock);
@@ -1007,20 +1003,33 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
       const { room } = await deal(code, LAST_CARRIER);
       await castAll(code, hero(room, await secretOf(code)));
       await until(async () => (await rawRoom(code, 'h')).phase === 'result');
-      await clock.tick();
-      await until(async () => (await rawRoom(code, 'h')).round === 2);
-      expect((await rawRoom(code, 'h')).phase).toBe('voting');
+      await sleep(500);
+      expect((await rawRoom(code, 'h')).phase).toBe('result');
+      expect(clock.calls).toBe(0);
+      await next(code, 1);
+      expect(await rawRoom(code, 'h')).toMatchObject({ round: 2, phase: 'voting' });
     } finally { stop(); }
+  });
+
+  it('Next round tapped twice at once, and again late: one round only, no pair used up twice', async () => {
+    const code = await lobby(5);
+    const { room, secret } = await deal(code, LAST_CARRIER);
+    await playRound(code, hero(room, secret));
+    await afterClose(code, 1);
+    await Promise.all([next(code, 1), next(code, 1)]);
+    await next(code, 1);
+    expect(await rawRoom(code, 'h')).toMatchObject({ round: 2, phase: 'voting', wordSet: 2 });
+    expect((await usedOf(code)).keys).toHaveLength(2);
   });
 
   it('exactly once: two host loops through a whole game: one result per round, points equal the sum of the gains', async () => {
     const code = await lobby(5);
     const clock = fakeClock();
-    const stopA = runRoom(u.h.db, code, u.h.uid, FAM, clock);
-    const stopB = runRoom(u.h.db, code, u.h.uid, FAM, clock);
+    const stopA = runRoom(u.h.db, code, u.h.uid, clock);
+    const stopB = runRoom(u.h.db, code, u.h.uid, clock);
     try {
       await deal(code);
-      const log = await playOut(code, clock);
+      const log = await playOut(code);
       const end = log.at(-1).end;
       expect(log.map((l) => l.room.round)).toEqual([1, 2, 3]);
       expect(sum(end.points)).toBe(log.reduce((n, l) => n + sum(l.end.result.gains), 0));
@@ -1038,7 +1047,7 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
     let log;
     try {
       await deal(code, LAST_CARRIER);
-      log = await playOut(code, clock);
+      log = await playOut(code);
       await sleep(200);
     } finally { stop(); watchers.forEach((w) => w.off()); }
     watchers.forEach((w) => expectStatesClean(w.seen, Object.fromEntries(log.map((l) => [l.secret.wordSet, l.secret]))));
@@ -1058,17 +1067,17 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
       const { room } = await afterClose(code, 1);
       expect(room.result.outUid).toBe(u.h.uid);
       expect(room.out).toContain(u.h.uid);
-      await clock.tick();
+      await next(code, 1);
       const r2 = (await voting(code, 2)).room;
       expect(r2.inGame).not.toContain(u.h.uid);
       await castAll(code, r2.inGame.find((x) => x !== r2.roundPlayers[0]));
       await afterClose(code, 2);
-      await clock.tick();
+      await next(code, 2);
       await voting(code, 3);
     } finally { stop(); }
   });
 
-  it('a non-voter: the phase stays voting, waiting names them; removePlayer voids the round; after the wait the next round starts', async () => {
+  it('a non-voter: the phase stays voting, waiting names them; removePlayer voids the round; Next round then starts the next one', async () => {
     const code = await lobby(5);
     const clock = fakeClock();
     const stop = run(code, clock);
@@ -1080,18 +1089,18 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
       expect((await state('p2', code, (s) => s.waiting.length === 1)).waiting).toEqual([u.p3.uid]);
       await removePlayer(u.h.db, code, u.p3.uid);
       expect((await afterClose(code, 1)).room.result).toMatchObject({ voided: true, outUid: u.p3.uid });
-      await clock.tick();
+      await next(code, 1);
       expect((await voting(code, 2)).room.inGame).toHaveLength(4);
     } finally { stop(); }
   });
 
-  it('host asleep then awake: nothing changes while stopped; starting runRoom closes once; an old result advances at once', async () => {
+  it('host asleep then awake: nothing changes while stopped; starting runRoom closes once', async () => {
     const code = await lobby(5);
     const { secret, room } = await deal(code, LAST_CARRIER);
     await castAll(code, hero(room, secret));
     await sleep(500);
     expect((await rawRoom(code, 'h')).phase).toBe('voting');
-    let stop = run(code, fakeClock());
+    const stop = run(code, fakeClock());
     try {
       const r1 = (await afterClose(code, 1)).room;
       await sleep(300);
@@ -1099,11 +1108,6 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
       expect(now.points).toEqual(r1.points);
       expect(now.points[secret.carrierUid]).toBe(2);
       expect(r1.phase).toBe('result');
-    } finally { stop(); }
-    await asAdmin((d) => d.doc(`rooms/${code}`).update({ resultAt: Date.now() - 11000 }));
-    stop = run(code, fakeClock());
-    try {
-      await voting(code, 2);
     } finally { stop(); }
   });
 
@@ -1118,7 +1122,7 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
       const r1 = (await afterClose(code, 1)).room;
       await sleep(300);
       expect((await rawRoom(code, 'h')).points[secret.carrierUid]).toBe(2);
-      await clock.tick();
+      await next(code, 1);
       await voting(code, 2);
       await sleep(400);
       expect(await rawRoom(code, 'h')).toMatchObject({ round: 2, phase: 'voting' });
@@ -1130,14 +1134,13 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
     const code = await lobby(5);
     const { secret } = await deal(code, LAST_CARRIER);
     await castAll(code, secret.carrierUid);
-    await closeVoting(u.h.db, code);
-    await afterClose(code, 1);
+    // The secret is missing: closing the vote throws every time.
+    const secretDoc = (d) => d.doc(`rooms/${code}/gm/secret`);
+    let kept;
+    await asAdmin(async (d) => { kept = (await secretDoc(d).get()).data(); await secretDoc(d).delete(); });
     const clock = fakeClock();
-    clock.jump(10000);
     const errors = [];
-    // No word families yet: dealing the next round throws every time.
-    const fam = [];
-    const stop = runRoom(u.h.db, code, u.h.uid, fam, { ...clock, onError: (e) => errors.push(e) });
+    const stop = runRoom(u.h.db, code, u.h.uid, { ...clock, onError: (e) => errors.push(e) });
     try {
       await until(() => errors.length);
       await sleep(500);
@@ -1150,13 +1153,13 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
       clock.timers.splice(0).forEach((t) => t.fn());
       await until(() => clock.timers.length);
       expect(errors).toHaveLength(1);
-      expect((await rawRoom(code, 'h')).phase).toBe('result');
-      // Families appear: the next retry succeeds and clears the error.
-      fam.push(...FAM);
+      expect((await rawRoom(code, 'h')).phase).toBe('voting');
+      // The secret is back: the next retry succeeds and clears the error.
+      await asAdmin((d) => secretDoc(d).set(kept));
       clock.timers.splice(0).forEach((t) => t.fn());
       await until(() => errors.length === 2);
       expect(errors[1]).toBeNull();
-      await until(async () => (await rawRoom(code, 'h')).phase === 'voting');
+      expect((await rawRoom(code, 'h')).phase).toBe('result');
     } finally { stop(); }
   });
 
@@ -1164,7 +1167,7 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
     const code = await lobby(4);
     const { room, secret } = await deal(code, LAST_CARRIER);
     await castAll(code, hero(room, secret));
-    const stop = runRoom(u.p1.db, code, u.p1.uid, FAM, fakeClock());
+    const stop = runRoom(u.p1.db, code, u.p1.uid, fakeClock());
     try {
       await sleep(600);
       expect((await rawRoom(code, 'h')).phase).toBe('voting');
@@ -1175,13 +1178,11 @@ describe('runRoom: the room runs itself from the host phone', { timeout: 30000 }
     const code = await lobby(5);
     const { secret } = await deal(code, LAST_CARRIER);
     await castAll(code, secret.carrierUid);
-    await closeVoting(u.h.db, code);
-    await afterClose(code, 1);
+    await asAdmin((d) => d.doc(`rooms/${code}/gm/secret`).delete());
     const clock = fakeClock();
-    clock.jump(10000);
     let errors = 0;
-    // No word families: dealing fails; the page stops the runner as the error arrives.
-    const stop = runRoom(u.h.db, code, u.h.uid, [], { ...clock, onError: () => { errors += 1; stop(); } });
+    // No secret: closing the vote fails; the page stops the runner as the error arrives.
+    const stop = runRoom(u.h.db, code, u.h.uid, { ...clock, onError: () => { errors += 1; stop(); } });
     await until(() => errors);
     await sleep(300);
     expect(clock.calls).toBe(0);
