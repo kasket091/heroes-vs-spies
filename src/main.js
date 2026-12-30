@@ -4,7 +4,8 @@ import { firebaseConfig } from './firebase-config.js';
 import { initFirebase, signIn } from './firebase.js';
 import * as api from './room.js';
 import { isRoomCode } from './game.js';
-import { render, settle, friendly, GAME_NAME } from './ui.js';
+import { render, settle, friendly, midGame, GAME_NAME } from './ui.js';
+import { keepAwake } from './awake.js';
 
 document.title = GAME_NAME;
 const root = document.getElementById('app');
@@ -53,12 +54,16 @@ const stopRoom = () => {
   s.ui.runError = null;
 };
 
+const stayAwake = keepAwake(navigator.wakeLock, document);
+
 let last = null;
 const update = () => {
   s.now = Date.now();
   s.ui = settle(last, s);
   last = { ...s, ui: { ...s.ui } };
   render(root, s, actions);
+  // The host's phone runs the game, voted out or not: its screen must not lock by itself.
+  stayAwake(!!s.data?.room && s.data.room.gmUid === s.uid && midGame(s.data.room));
   // The stalled line depends on time: look again each second while it could appear.
   const room = s.data?.room;
   // Never on the host's phone: the host does not see the stalled line.

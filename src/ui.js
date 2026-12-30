@@ -24,7 +24,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // A room made by an older version has no `inGame`.
 const oldRoom = (room) => !!room && !Array.isArray(room.inGame);
 const isHost = ({ uid, data }) => data.room.gmUid === uid;
-const midGame = (room) => room.phase === 'voting' || room.phase === 'result';
+export const midGame = (room) => room.phase === 'voting' || room.phase === 'result';
 
 // s = { uid, code, data, ui, since, now }: data is the subscribe() state (undefined until loaded);
 // since is when this phone first saw the current state, now is this phone's clock.
